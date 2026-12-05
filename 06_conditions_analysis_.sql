@@ -1,11 +1,11 @@
 
 -- ============================================================
--- Phase 6: Conditions Analysis
+-- Conditions Analysis
 -- ============================================================
 
 
 -- ============================================================
--- 6.1 Create Raw Conditions Table
+-- Create Raw Conditions Table
 -- ============================================================
 
 CREATE TABLE conditions_raw (
@@ -20,7 +20,7 @@ CREATE TABLE conditions_raw (
 
 
 -- ============================================================
--- 6.2 Data Quality Checks
+--  Data Quality Checks
 -- ============================================================
 
 -- Check total records and missing values
@@ -57,7 +57,7 @@ ORDER BY duplicate_count DESC;
 
 
 -- ============================================================
--- 6.3 Check Patient and Encounter Relationships
+--  Check Patient and Encounter Relationships
 -- ============================================================
 
 -- Find condition records with unmatched patient IDs
@@ -123,7 +123,7 @@ WHERE e.patient <> c.patient;
 
 
 -- ============================================================
--- 6.4 Create and Populate Cleaned Conditions Table
+-- Create and Populate Cleaned Conditions Table
 -- ============================================================
 
 CREATE TABLE conditions (
@@ -167,7 +167,7 @@ LEFT JOIN encounters e ON c.encounter = e.id;
 
 
 -- ============================================================
--- 6.5 Most Common Conditions
+--  Most Common Conditions
 -- ============================================================
 
 SELECT
@@ -181,7 +181,7 @@ LIMIT 20;
 
 
 -- ============================================================
--- 6.6 Most Common Disorders
+--  Most Common Disorders
 -- ============================================================
 
 SELECT
@@ -196,7 +196,7 @@ LIMIT 15;
 
 
 -- ============================================================
--- 6.7 Patients with the Most Disorders
+-- Patients with the Most Disorders
 -- ============================================================
 
 SELECT
@@ -210,7 +210,7 @@ LIMIT 20;
 
 
 -- ============================================================
--- 6.8 Disorders vs. Healthcare Utilization
+--  Disorders vs. Healthcare Utilization
 -- ============================================================
 
 WITH patient_disorder AS (
@@ -240,7 +240,7 @@ LIMIT 20;
 
 
 -- ============================================================
--- 6.9 Disorder Counts vs. Utilization Correlation (r=0.632)
+--  Disorder Counts vs. Utilization Correlation (r=0.632)
 -- ============================================================
 
 WITH patient_disorder AS (
