@@ -520,9 +520,232 @@ FROM procedures;
 -- All 289,843 imported procedure records have been preserved.
 -- The cleaned procedures table is ready for subsequent analysis.
 --
+
+-- ============================================================
+-- PHASE 6.3: CLINICAL PROCEDURES & COST ANALYSIS
+-- Dataset: Synthea Synthetic Healthcare Data
+-- Database: PostgreSQL
+--
+-- Analysis Objectives:
+--   1. Evaluate procedure frequency and patient reach.
+--   2. Identify major procedure cost drivers.
+--   3. Examine the relationship between utilization and cost.
+--
+-- Data Scope:
+--   Total procedure records: 289,843
+--   Total patient population: 1,798
+--   Procedure records with matched patients: 289,521
+--   Procedure records with matched encounters: 289,386
+--
+-- Methodology:
+--   All procedure records are retained for procedure-level
+--   frequency and cost calculations.
+--   Patient-level reach calculations include only matched
+--   patient identifiers.
+--
+-- Limitations:
+--   Synthetic base costs do not represent verified healthcare
+--   expenditures, reimbursements, or patient out-of-pocket costs.
+-- ============================================================
+
+
+-- ============================================================
+-- SECTION 11: PROCEDURE FREQUENCY & PATIENT REACH
+-- ============================================================
+
+
+-- ------------------------------------------------------------
+-- 11.1: Most Frequently Recorded Procedures
+-- Objective: Identify the 15 procedures with the highest
+-- recorded frequency.
+-- ------------------------------------------------------------
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records
+FROM procedures
+GROUP BY description
+ORDER BY procedure_records DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 11.2: Procedure Reach by Unique Patients
+-- Objective: Compare procedure frequency with the number
+-- of distinct matched patients receiving each procedure.
+-- ------------------------------------------------------------
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients
+FROM procedures
+GROUP BY description
+ORDER BY procedure_records DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 11.3: Procedure Reach as a Percentage of the Population
+-- Objective: Identify procedures with the broadest recorded
+-- reach across the total patient population.
+-- ------------------------------------------------------------
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients,
+    ROUND(
+        COUNT(DISTINCT patient) FILTER (
+            WHERE patient_match_status = 'matched'
+        ) * 100.0 /
+        (SELECT COUNT(*) FROM patients),
+        2
+    ) AS percentage_of_population
+FROM procedures
+GROUP BY description
+ORDER BY percentage_of_population DESC
+LIMIT 15;
+
+
+-- ============================================================
+-- SECTION 12: PROCEDURE COST & FINANCIAL IMPACT
+-- ============================================================
+
+
+-- ------------------------------------------------------------
+-- 12.1: Procedures with the Highest Average Base Cost
+-- Objective: Identify procedures with the highest average
+-- recorded base cost per procedure record.
+--
+-- Key Findings:
+--   Lung transplantation:
+--       Average base cost: $78,636.10
+--       Procedure records: 3
+--
+--   Coronary artery bypass grafting:
+--       Average base cost: $30,622.89
+--       Procedure records: 39
+--
+--   Lung volume reduction surgery:
+--       Average base cost: $30,142.70
+--       Procedure records: 10
+--
+-- Limitation:
+--   Procedures with low record counts may have averages
+--   that are less representative of typical procedure costs.
+-- ------------------------------------------------------------
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients,
+    ROUND(
+        AVG(base_cost),
+        2
+    ) AS avg_base_cost
+FROM procedures
+GROUP BY description
+ORDER BY avg_base_cost DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 12.2: Procedures with the Highest Total Base Cost
+-- Objective: Identify procedures contributing most
+-- significantly to cumulative recorded procedure costs.
+--
+-- Key Findings:
+--   Combined chemotherapy and radiation therapy:
+--       Procedure records: 4,457
+--       Unique matched patients: 42
+--       Average base cost: $9,974.65
+--       Total base cost: $44,457,008.59
+--
+--   Subcutaneous immunotherapy:
+--       Procedure records: 1,837
+--       Unique matched patients: 48
+--       Total base cost: $17,912,147.27
+--
+--   Renal dialysis:
+--       Procedure records: 17,226
+--       Unique matched patients: 58
+--       Average base cost: $833.16
+--       Total base cost: $14,352,055.29
+--
+--   Depression screening:
+--       Procedure records: 29,390
+--       Unique matched patients: 1,514
+--       Average base cost: $431.40
+--       Total base cost: $12,678,846.00
+--
+-- Interpretation:
+--   Cumulative financial impact is influenced by both
+--   procedure frequency and average base cost.
+--   High average cost does not necessarily indicate
+--   the greatest cumulative financial impact.
+-- ------------------------------------------------------------
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients,
+    ROUND(
+        AVG(base_cost),
+        2
+    ) AS avg_base_cost,
+    SUM(base_cost) AS total_base_cost
+FROM procedures
+GROUP BY description
+ORDER BY total_base_cost DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 12.3: Correlation Between Procedure Frequency and Total Cost
+-- Objective: Evaluate the linear relationship between
+-- procedure frequency and cumulative base cost.
+-- Result:
+--   Pearson correlation coefficient (r) = 0.494
+--
+-- Interpretation:
+--   Moderate positive linear relationship between procedure
+--   frequency and cumulative base cost.
+--
+-- Limitations:
+--   Total base cost is mathematically influenced by frequency
+--   and average base cost.
+--   Correlation does not establish causation, inefficiency,
+--   or justification for reducing clinically necessary care.
+-- ------------------------------------------------------------
+
+WITH procedure_cost_summary AS (
+    SELECT
+        description,
+        COUNT(*) AS procedure_records,
+        SUM(base_cost) AS total_base_cost
+    FROM procedures
+    GROUP BY description
+)
+
+SELECT
+    ROUND(
+        CORR(procedure_records, total_base_cost)::numeric,
+        3
+    ) AS utilization_cost_correlation
+FROM procedure_cost_summary;
+
+
+
 -- Upcoming Analysis:
---   11. Procedure Frequency and Patient Reach
---   12. Procedure Cost and Financial Impact
 --   13. Procedure Distribution Across Encounter Types
 --   14. Relationships Between Procedures and Clinical Conditions
 -- ============================================================================
