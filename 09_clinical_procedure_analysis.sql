@@ -744,9 +744,152 @@ SELECT
 FROM procedure_cost_summary;
 
 
+-- ============================================================
+-- 13. PROCEDURES & ENCOUNTER TYPES
+-- ============================================================
+-- Objective:
+-- Evaluate procedure utilization, financial impact, and
+-- procedure frequency across healthcare settings.
+--
+-- Methodology:
+-- Use LEFT JOIN to preserve all procedure records, including
+-- records without matching encounter identifiers.
+-- Use COALESCE to classify missing encounter types as 'Unknown'.
+-- ============================================================
+
+
+-- ============================================================
+-- 13.1 Procedure Volume by Encounter Type
+-- ============================================================
+-- Objective:
+-- Identify healthcare settings with the highest procedure
+-- volume to support operational and resource planning.
+--
+-- Key Findings:
+--   Ambulatory: 138,177 records (47.67%)
+--   Wellness:    67,625 records (23.33%)
+--   Inpatient:   11,934 records (4.12%)
+--   Unknown:        457 records (0.16%)
+--
+-- Total procedure records: 289,843
+--
+-- Interpretation:
+-- Procedure volume alone does not determine resource
+-- requirements, clinical complexity, or financial impact.
+-- ============================================================
+
+SELECT 
+	COUNT(*) as procedure_records,
+	COALESCE(e.encounterclass, 'Unknown') AS encounter_class
+FROM procedures p 
+LEFT JOIN encounters e 
+		ON p.encounter = e.id
+GROUP BY e.encounterclass
+ORDER BY procedure_records DESC;
+
+
+-- ============================================================
+-- 13.2 Average and Total Procedure Costs by Encounter Type
+-- ============================================================
+-- Objective:
+-- Evaluate financial impact across healthcare settings
+-- by comparing procedure volume, average base cost,
+-- and cumulative base cost.
+--
+-- Key Findings:
+--   Highest total base cost:
+--       Ambulatory - $148,842,149.96
+--
+--   Highest reported average base cost:
+--       Inpatient - $4,278.61
+--
+--   Inpatient total base cost:
+--       $51,060,928.85
+--
+-- Interpretation:
+-- Ambulatory care generates the highest cumulative base cost,
+-- while inpatient care has the highest reported average
+-- base cost despite substantially lower procedure volume.
+--
+-- Limitation:
+-- Synthetic base costs do not represent verified healthcare
+-- expenditures, reimbursements, or actual resource usage.
+-- Reported averages and totals require final reconciliation.
+-- ============================================================
+
+SELECT 
+	COUNT(*) as procedure_records,
+	COALESCE(e.encounterclass, 'Unknown') AS encounter_class,
+	ROUND(
+	AVG(p.base_cost),2) as avg_base_cost,
+	SUM (p.base_cost) as total_base_cost
+	
+FROM procedures p 
+LEFT JOIN encounters e 
+		ON p.encounter = e.id
+GROUP BY e.encounterclass
+ORDER BY total_base_cost DESC;
+
+
+-- ============================================================
+-- 13.3 Top Five Procedures Within Each Encounter Type
+-- ============================================================
+-- Objective:
+-- Identify the five most frequently recorded procedures
+-- within each healthcare setting to evaluate differences
+-- in clinical activities and utilization patterns.
+--
+-- Key Findings:
+--   Ambulatory:
+--       Renal dialysis - 17,197 records
+--
+--   Inpatient:
+--       Combined chemotherapy and radiation therapy
+--       - 4,343 records
+--
+--   Wellness:
+--       Depression screening - 16,299 records
+--
+--   Skilled Nursing Facility:
+--       Nursing care/supplementary surveillance
+--       - 4,765 records
+--
+--   Hospice:
+--       Hospice care - 4,640 records
+-- ============================================================
+
+WITH procedure_frequency AS(
+		SELECT
+		COALESCE(e.encounterclass, 'Unknown') AS encounter_class,	
+			p. description,
+	COUNT (*) as procedure_records	
+FROM procedures p 
+LEFT JOIN encounters e 
+		ON p.encounter = e.id
+GROUP BY e.encounterclass, p.description
+),
+
+ranked_procedures AS(
+	SELECT 
+	encounter_class,
+	description,
+	procedure_records, 
+
+	ROW_NUMBER()OVER(
+		PARTITION BY encounter_class
+		ORDER BY procedure_records DESC
+	) as procedure_ranking
+FROM procedure_frequency
+)
+
+SELECT * FROM ranked_procedures
+WHERE procedure_ranking <= 5
+ORDER BY encounter_class,procedure_ranking;
+
+
+
 
 -- Upcoming Analysis:
---   13. Procedure Distribution Across Encounter Types
 --   14. Relationships Between Procedures and Clinical Conditions
 -- ============================================================================
 
