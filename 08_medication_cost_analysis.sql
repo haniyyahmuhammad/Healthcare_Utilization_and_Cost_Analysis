@@ -1,6 +1,6 @@
 
 -- =========================================================
--- Phase 6.2: Medication Utilization and Affordability Analysis
+--  Medication Utilization and Affordability Analysis
 -- =========================================================
 
 
