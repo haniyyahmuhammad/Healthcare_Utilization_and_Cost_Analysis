@@ -1,7 +1,5 @@
 -- ============================================================
--- Project: Healthcare SQL Analysis
 -- Patient Utilization and Cost Analysis
--- Tool: PostgreSQL
 --
 -- Objective:
 -- Analyze the relationship between patient encounter utilization
