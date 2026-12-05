@@ -1,6 +1,6 @@
 
 -- ============================================================================
--- 6.3: Clinical Procedures & Cost Analysis
+-- Clinical Procedures & Cost Analysis
 -- ============================================================================
 --Database: PostgreSQL
 -- Total Validated Records: 289,843
