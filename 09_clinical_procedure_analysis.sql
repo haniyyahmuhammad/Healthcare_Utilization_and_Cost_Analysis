@@ -1,6 +1,6 @@
 
 -- ============================================================================
--- Clinical Procedures & Cost Analysis
+-- Phase 9: Clinical Procedures & Cost Analysis
 -- ============================================================================
 --Database: PostgreSQL
 -- Total Validated Records: 289,843
@@ -1146,7 +1146,7 @@ LIMIT 15;
 
 
 -- ============================================================
--- END OF PHASE 6.3: CLINICAL PROCEDURES & COST ANALYSIS
+-- END OF PHASE 9: CLINICAL PROCEDURES & COST ANALYSIS
 -- ============================================================
 --
 -- Project Summary:
