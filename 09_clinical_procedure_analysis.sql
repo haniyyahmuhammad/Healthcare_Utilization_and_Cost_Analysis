@@ -720,11 +720,6 @@ LIMIT 15;
 --   Moderate positive linear relationship between procedure
 --   frequency and cumulative base cost.
 --
--- Limitations:
---   Total base cost is mathematically influenced by frequency
---   and average base cost.
---   Correlation does not establish causation, inefficiency,
---   or justification for reducing clinically necessary care.
 -- ------------------------------------------------------------
 
 WITH procedure_cost_summary AS (
@@ -811,10 +806,6 @@ ORDER BY procedure_records DESC;
 -- while inpatient care has the highest reported average
 -- base cost despite substantially lower procedure volume.
 --
--- Limitation:
--- Synthetic base costs do not represent verified healthcare
--- expenditures, reimbursements, or actual resource usage.
--- Reported averages and totals require final reconciliation.
 -- ============================================================
 
 SELECT 
@@ -888,10 +879,313 @@ ORDER BY encounter_class,procedure_ranking;
 
 
 
+-- ============================================================
+-- SECTION 14: PROCEDURES & CLINICAL CONDITIONS
+-- ============================================================
 
--- Upcoming Analysis:
---   14. Relationships Between Procedures and Clinical Conditions
--- ============================================================================
+-- ------------------------------------------------------------
+-- 14.1: Most Common Documented Clinical Reasons for Procedures
+-- ------------------------------------------------------------
+-- Objective:
+-- Identify the most frequently documented reasons for procedures
+-- and measure their reach across the validated patient population.
+--
+-- Key Findings:
+-- Gingivitis: 35,448 procedure records; 1,409 unique patients.
+-- Dental referral: 32,466 records; 1,518 unique patients.
+-- Normal pregnancy: 20,839 records; 307 unique patients.
+-- Chronic kidney disease stage 4: 12,499 records; 51 unique patients.
+
+SELECT
+    reasondescription,
+    COUNT(*) AS procedure_frequency,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients
+FROM procedures
+WHERE reasondescription IS NOT NULL
+GROUP BY reasondescription
+ORDER BY procedure_frequency DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 14.2: Procedure Utilization and Cost by Clinical Reason
+-- ------------------------------------------------------------
+-- Objective:
+-- Identify documented clinical reasons associated with the
+-- greatest cumulative procedure base costs.
+--
+-- Key Findings:
+-- Normal pregnancy generated the highest reported cumulative
+-- procedure base cost, followed by non-small cell lung carcinoma.
+--
+-- High cumulative costs may reflect frequent procedures,
+-- expensive interventions, or a combination of both.
+--
+
+SELECT
+    reasondescription,
+    COUNT(*) AS procedure_frequency,
+    COUNT(DISTINCT patient) FILTER (
+        WHERE patient_match_status = 'matched'
+    ) AS unique_patients,
+    ROUND(AVG(base_cost), 2) AS avg_base_cost,
+    SUM(base_cost) AS total_base_cost
+FROM procedures
+WHERE reasondescription IS NOT NULL
+GROUP BY reasondescription
+ORDER BY total_base_cost DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 14.3: Correlation Between Disorder Burden and Procedure
+--       Utilization
+-- ------------------------------------------------------------
+-- Objective:
+-- Evaluate the relationship between the number of distinct
+-- recorded disorders per patient and total procedure utilization.
+--
+
+-- Results:
+-- Pearson correlation coefficient (r): 0.724
+-- Validated patient population: 1,798
+--
+-- Interpretation:
+-- A strong positive linear association exists between recorded
+-- disorder burden and procedure utilization.
+
+WITH patient_disorder_summary AS (
+    SELECT
+        patient,
+        COUNT(DISTINCT description) AS disorder_count
+    FROM conditions
+    WHERE description LIKE '%(disorder)%'
+    GROUP BY patient
+),
+
+patient_procedure_summary AS (
+    SELECT
+        patient,
+        COUNT(*) AS procedure_count
+    FROM procedures
+    WHERE patient_match_status = 'matched'
+    GROUP BY patient
+),
+
+patient_clinical_summary AS (
+    SELECT
+        p.id,
+        COALESCE(d.disorder_count, 0) AS disorder_count,
+        COALESCE(s.procedure_count, 0) AS procedure_count
+    FROM patients p
+    LEFT JOIN patient_disorder_summary d
+        ON p.id = d.patient
+    LEFT JOIN patient_procedure_summary s
+        ON p.id = s.patient
+)
+
+SELECT
+    ROUND(
+        CORR(disorder_count, procedure_count)::NUMERIC,
+        3
+    ) AS disorder_procedure_correlation
+FROM patient_clinical_summary;
+
+
+-- ============================================================
+-- SECTION 15: FINAL ANALYTICAL VALIDATION
+-- ============================================================
+
+-- ------------------------------------------------------------
+-- 15.1: Patient-Level Correlation Dataset Validation
+-- ------------------------------------------------------------
+-- Objective:
+-- Verify patient-level granularity, aggregate completeness,
+-- and procedure record preservation before interpreting
+-- the disorder-procedure correlation.
+--
+-- Conclusion:
+-- The analytical dataset contains one record per validated
+-- patient, no NULL aggregate counts, and preserves all
+-- procedure records associated with matched patient IDs.
+
+WITH patient_disorder_summary AS (
+    SELECT
+        patient,
+        COUNT(DISTINCT description) AS disorder_count
+    FROM conditions
+    WHERE description LIKE '%(disorder)%'
+    GROUP BY patient
+),
+
+patient_procedure_summary AS (
+    SELECT
+        patient,
+        COUNT(*) AS procedure_count
+    FROM procedures
+    WHERE patient_match_status = 'matched'
+    GROUP BY patient
+),
+
+patient_clinical_summary AS (
+    SELECT
+        p.id,
+        COALESCE(d.disorder_count, 0) AS disorder_count,
+        COALESCE(s.procedure_count, 0) AS procedure_count
+    FROM patients p
+    LEFT JOIN patient_disorder_summary d
+        ON p.id = d.patient
+    LEFT JOIN patient_procedure_summary s
+        ON p.id = s.patient
+)
+
+SELECT
+    COUNT(*) AS patient_records,
+    COUNT(DISTINCT id) AS unique_patients,
+    COUNT(*) FILTER (
+        WHERE procedure_count IS NULL
+    ) AS missing_procedure_count,
+    COUNT(*) FILTER (
+        WHERE disorder_count IS NULL
+    ) AS missing_disorder_count,
+    SUM(procedure_count) AS total_procedure_count
+FROM patient_clinical_summary;
+
+
+-- ------------------------------------------------------------
+-- 15.2: Financial Validation by Procedure Description
+-- ------------------------------------------------------------
+-- Objective:
+-- Validate average base cost calculations for the 15 procedures
+-- with the highest cumulative base costs.
+--
+-- Observed Results:
+-- Procedure counts and non-NULL cost counts matched.
+-- Both SQL-calculated average cost columns matched across
+-- all 15 returned procedure descriptions.
+--
+-- Validation Limitation:
+-- This verifies consistency between calculation methods,
+-- not the accuracy of the underlying source costs.
+-- Exact reported totals require export-level reconciliation.
+
+SELECT
+    description,
+    COUNT(*) AS procedure_records,
+    COUNT(base_cost) AS cost_records,
+    ROUND(AVG(base_cost), 2) AS avg_base_cost,
+    SUM(base_cost) AS total_base_cost,
+    ROUND(
+        SUM(base_cost) / COUNT(base_cost),
+        2
+    ) AS calculated_avg_cost
+FROM procedures
+GROUP BY description
+ORDER BY total_base_cost DESC
+LIMIT 15;
+
+
+-- ------------------------------------------------------------
+-- 15.3: Financial Validation by Encounter Class
+-- ------------------------------------------------------------
+-- Objective:
+-- Validate procedure cost calculations across encounter
+-- categories while retaining unmatched encounter records.
+--
+-- Procedure counts and non-NULL cost counts matched.
+-- Both SQL-calculated average cost columns matched across
+-- all returned encounter categories.
+--
+
+SELECT
+    COALESCE(e.encounterclass, 'Unknown') AS encounterclass,
+    COUNT(*) AS procedure_records,
+    COUNT(p.base_cost) AS cost_records,
+    ROUND(AVG(p.base_cost), 2) AS avg_base_cost,
+    SUM(p.base_cost) AS total_base_cost,
+    ROUND(
+        SUM(p.base_cost) / COUNT(p.base_cost),
+        2
+    ) AS calculated_avg_cost
+FROM procedures p
+LEFT JOIN encounters e
+    ON e.id = p.encounter
+GROUP BY e.encounterclass
+ORDER BY total_base_cost DESC;
+
+
+-- ------------------------------------------------------------
+-- 15.4: Financial Validation by Documented Clinical Reason
+-- ------------------------------------------------------------
+-- Objective:
+-- Validate average procedure base costs across the 15 documented
+-- clinical reasons with the highest cumulative base costs.
+--
+-- Observed Results:
+-- Procedure counts and non-NULL cost counts matched.
+-- Both SQL-calculated average cost columns matched across
+-- all 15 returned clinical reasons.
+
+SELECT
+    reasondescription,
+    COUNT(*) AS procedure_records,
+    COUNT(base_cost) AS cost_records,
+    ROUND(AVG(base_cost), 2) AS avg_base_cost,
+    SUM(base_cost) AS total_base_cost,
+    ROUND(
+        SUM(base_cost) / COUNT(base_cost),
+        2
+    ) AS calculated_avg_cost
+FROM procedures
+WHERE reasondescription IS NOT NULL
+GROUP BY reasondescription
+ORDER BY total_base_cost DESC
+LIMIT 15;
+
+
+-- ============================================================
+-- END OF PHASE 6.3: CLINICAL PROCEDURES & COST ANALYSIS
+-- ============================================================
+--
+-- Project Summary:
+-- Total procedure records:           289,843
+-- Matched patient procedure records: 289,521
+-- Unmatched patient records:             322
+-- Unmatched encounter records:           457
+-- Validated patient population:        1,798
+-- Analytical queries completed:           12
+-- Final validation queries executed:       4
+--
+-- Statistical Findings:
+-- Procedure frequency vs. cumulative base cost: r = 0.494
+-- Disorder burden vs. procedure utilization:    r = 0.724
+--
+-- Technical Skills Demonstrated:
+-- Data cleaning and structural validation
+-- Referential integrity assessment
+-- Conditional aggregation
+-- Patient-level aggregation
+-- Common table expressions (CTEs)
+-- Window functions and partitioned ranking
+-- LEFT JOIN and NULL handling
+-- Financial calculation validation
+-- Pearson correlation analysis
+--
+-- General Limitations:
+-- This analysis uses synthetic healthcare data generated
+-- through Synthea. Findings demonstrate analytical methods
+-- and should not be interpreted as real-world clinical evidence.
+--
+-- Procedure base costs should not be interpreted as actual
+-- reimbursements, patient expenses, or complete healthcare
+-- expenditures.
+--
+-- Financial figures should be reconciled with original
+-- database exports before external publication.
+--
+-- ============================================================
 
 	
 	
