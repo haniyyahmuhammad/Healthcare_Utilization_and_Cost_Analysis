@@ -254,7 +254,215 @@ integrated_patient_summary AS (
 -- Return the complete integrated patient dataset.
 
 SELECT *
-FROM integrated_patient_summary;
+FROM integrated_patient_view;
+
+
+
+-- QUERY 6: CLINICAL RECORD COUNT RECONCILIATION
+-- Objective: Independently validate clinical record counts
+-- and reconcile eligible records with the integrated view.
+
+
+-- 6.1 Integrated Clinical Record Counts
+
+SELECT
+    SUM(encounter_count) AS total_encounters,
+    SUM(condition_count) AS total_conditions,
+    SUM(medication_record_count) AS total_medication_records,
+    SUM(procedure_record_count) AS total_procedure_records
+FROM integrated_patient_view;
+
+
+-- ============================================================
+-- 6.2 CONDITION RECORD RECONCILIATION
+-- ============================================================
+
+-- Validate cleaned condition records against master patients.
+
+SELECT
+    COUNT(*) AS total_condition_records,
+    COUNT(p.id) AS matched_condition_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+    ) AS unmatched_condition_records
+FROM conditions c
+LEFT JOIN patients p
+    ON p.id = c.patient;
+
+
+-- Compare raw and cleaned condition record counts.
+
+SELECT
+    COUNT(*) AS total_raw_condition_records
+FROM conditions_raw;
+
+SELECT
+    COUNT(*) AS total_cleaned_condition_records
+FROM conditions;
+
+
+-- Investigate the 68-record discrepancy.
+
+SELECT
+    COUNT(*) AS total_condition_records,
+    COUNT(p.id) AS matched_condition_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+    ) AS unmatched_condition_records
+FROM conditions_raw c
+LEFT JOIN patients p
+    ON p.id = c.patient;
+
+-- Findings:
+-- Raw condition records: 65,003
+-- Cleaned condition records: 64,935
+-- Unmatched raw records: 68
+-- Integrated condition records: 64,935
+
+
+-- ============================================================
+-- 6.3 ENCOUNTER RECORD RECONCILIATION
+-- ============================================================
+
+SELECT
+    COUNT(*) AS total_encounter_records,
+    COUNT(p.id) AS matched_encounter_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+    ) AS unmatched_encounter_records
+FROM encounters e
+LEFT JOIN patients p
+    ON p.id = e.patient;
+
+-- Findings:
+-- Total encounter records: 103,214
+-- Matched encounter records: 103,214
+-- Unmatched encounter records: 0
+
+
+-- ============================================================
+-- 6.4 MEDICATION RECORD RECONCILIATION
+-- ============================================================
+
+-- 6.4.1 Independent Patient Matching Validation
+
+SELECT
+    COUNT(*) AS total_medication_records,
+    COUNT(p.id) AS matched_medication_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+    ) AS unmatched_medication_records
+FROM medications m
+LEFT JOIN patients p
+    ON p.id = m.patient;
+
+
+-- 6.4.2 Patient Classification Accuracy
+
+SELECT
+    COUNT(*) AS total_medication_records,
+    COUNT(p.id) FILTER (
+        WHERE p.id IS NOT NULL
+          AND m.patient_match_status = 'unmatched'
+    ) AS incorrect_unmatched_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+          AND m.patient_match_status = 'matched'
+    ) AS incorrect_matched_records
+FROM medications m
+LEFT JOIN patients p
+    ON p.id = m.patient;
+
+
+-- 6.4.3 Patient Classification Completeness
+
+SELECT
+    patient_match_status,
+    COUNT(*) AS record_count
+FROM medications
+GROUP BY patient_match_status;
+
+-- Findings:
+-- Total medication records: 93,983
+-- Matched medication records: 93,911
+-- Unmatched medication records: 72
+-- Incorrect classifications: 0
+-- Missing or unexpected classifications: 0
+
+
+-- ============================================================
+-- 6.5 PROCEDURE RECORD RECONCILIATION
+-- ============================================================
+
+-- 6.5.1 Independent Patient Matching Validation
+
+SELECT
+    COUNT(*) AS total_procedure_records,
+    COUNT(p.id) AS matched_procedure_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+    ) AS unmatched_procedure_records
+FROM procedures s
+LEFT JOIN patients p
+    ON p.id = s.patient;
+
+
+-- 6.5.2 Patient Classification Accuracy
+
+SELECT
+    COUNT(*) AS total_procedure_records,
+    COUNT(p.id) FILTER (
+        WHERE p.id IS NOT NULL
+          AND s.patient_match_status = 'unmatched'
+    ) AS incorrect_unmatched_records,
+    COUNT(*) FILTER (
+        WHERE p.id IS NULL
+          AND s.patient_match_status = 'matched'
+    ) AS incorrect_matched_records
+FROM procedures s
+LEFT JOIN patients p
+    ON p.id = s.patient;
+
+
+-- 6.5.3 Patient Classification Completeness
+
+SELECT
+    patient_match_status,
+    COUNT(*) AS record_count
+FROM procedures
+GROUP BY patient_match_status;
+
+-- Findings:
+-- Total procedure records: 289,843
+-- Matched procedure records: 289,521
+-- Unmatched procedure records: 322
+-- Incorrect classifications: 0
+-- Missing or unexpected classifications: 0
+
+
+-- ============================================================
+-- QUERY 6: FINAL VALIDATION SUMMARY
+-- ============================================================
+
+-- Dataset       Cleaned      Excluded     Integrated
+-- Encounters    103,214             0        103,214
+-- Conditions     64,935             0         64,935
+-- Medications    93,983            72         93,911
+-- Procedures    289,843           322        289,521
+-- ------------------------------------------------------------
+-- Total         551,975           394        551,581
+
+-- All eligible clinical record counts reconcile with the
+-- integrated patient view.
+
+-- Medication and procedure patient classification flags
+-- were independently validated for accuracy and completeness.
+
+-- The 68 unmatched raw condition records were excluded
+-- during the earlier data cleaning stage.
+
+
+
 
 
 
